@@ -30,6 +30,8 @@ export interface LocalUser extends BaseRecord {
   passwordHash: string;
   salt: string;
   isDemo?: boolean;
+  isCloud?: boolean;
+  photoURL?: string;
 }
 
 export interface UserProfile extends BaseRecord {
@@ -354,7 +356,16 @@ export interface AppSettingsRecord extends BaseRecord {
   reminderOnDueDate: boolean;
   customReminderTime: string; // HH:mm
   sampleDataLoaded: boolean;
-  firebaseSyncMode: 'local-only' | 'firebase-env';
+  firebaseSyncMode: 'local-only' | 'firebase-env' | 'firebase-cloud';
+}
+
+export type SyncStatus = 'local-only' | 'idle' | 'syncing' | 'synced' | 'offline' | 'error';
+
+export interface SyncState {
+  status: SyncStatus;
+  lastSyncedAt: string | null;
+  pendingCount: number;
+  errorMessage: string | null;
 }
 
 export interface CompleteFinanceBundle {

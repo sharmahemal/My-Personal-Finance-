@@ -1,5 +1,6 @@
 import React from 'react';
 import { FinanceProvider, useFinance } from './context/FinanceContext';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { Layout } from './components/Layout';
 import { AuthPage } from './pages/AuthPage';
 import { DashboardPage } from './pages/DashboardPage';
@@ -84,8 +85,10 @@ const AppRouter: React.FC = () => {
 
 export default function App() {
   return (
-    <FinanceProvider>
-      <AppRouter />
-    </FinanceProvider>
+    <ErrorBoundary>
+      <FinanceProvider>
+        <AppRouter />
+      </FinanceProvider>
+    </ErrorBoundary>
   );
 }

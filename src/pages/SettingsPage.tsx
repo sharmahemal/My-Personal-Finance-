@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Database, Download, Moon, RotateCcw, Sun, Trash2, Upload } from 'lucide-react';
+import { Cloud, CloudOff, Database, Download, Moon, RefreshCw, RotateCcw, Sun, Trash2, Upload } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
 import { PWAInstallButton } from '../components/PWAControls';
 import {
@@ -13,6 +13,10 @@ export const SettingsPage: React.FC = () => {
   const {
     profile,
     currentUser,
+    isCloudUser,
+    syncState,
+    syncNow,
+    signInWithGoogle,
     theme,
     toggleTheme,
     updateProfile,
@@ -191,32 +195,113 @@ export const SettingsPage: React.FC = () => {
         </div>
       </section>
 
-      {/* Storage Mode & Optional Firebase Note */}
-      <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-2.5">
-        <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-          Storage Architecture (Local-First IndexedDB)
-        </h3>
-        <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-          Active Storage: <strong>Local-Only IndexedDB Mode</strong> (<span className="font-mono">my_finance_manager_db</span> across 18 structured object stores). No sensitive credentials are hardcoded in the frontend bundle. To enable optional multi-device Firebase Firestore synchronization or FCM background notifications later, configure the <span className="font-mono">VITE_FIREBASE_*</span> environment variables documented in <span className="font-mono">.env.example</span> with your Firebase project.
-        </p>
+      {/* Firebase Cloud Sync & Local-First IndexedDB */}
+      <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="space-y-1">
+            <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+              Firebase Cloud Sync & Local IndexedDB
+            </h3>
+            <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300 max-w-2xl">
+              {isCloudUser
+                ? 'Two-way offline-first synchronization is active. Every change is saved instantaneously to local IndexedDB and automatically mirrored to your private Firebase Firestore database.'
+                : 'Currently running in Local-Only IndexedDB Mode. Sign in with Google to enable automatic two-way sync across Firebase Firestore and local IndexedDB.'}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            {isCloudUser ? (
+              <button
+                type="button"
+                onClick={() => void syncNow(false)}
+                disabled={syncState.status === 'syncing'}
+                className={primaryBtnClassName}
+              >
+                <RefreshCw className={`h-4 w-4 ${syncState.status === 'syncing' ? 'animate-spin' : ''}`} />
+                <span>{syncState.status === 'syncing' ? 'Syncing...' : 'Sync Now'}</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => void signInWithGoogle()}
+                className={primaryBtnClassName}
+              >
+                <Cloud className="h-4 w-4" />
+                <span>Sign in with Google for Cloud Sync</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
+          <div>
+            <p className="text-slate-500 dark:text-slate-400">Storage Mode</p>
+            <p className="mt-0.5 font-medium text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+              {isCloudUser ? (
+                <>
+                  {syncState.status === 'offline' ? (
+                    <CloudOff className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
+                  ) : (
+                    <Cloud className="h-3.5 w-3.5 text-teal-700 dark:text-teal-400" />
+                  )}
+                  <span>Firebase Cloud + IndexedDB</span>
+                </>
+              ) : (
+                <span>Local-Only IndexedDB</span>
+              )}
+            </p>
+          </div>
+          <div>
+            <p className="text-slate-500 dark:text-slate-400">Pending Offline Queue</p>
+            <p className="mt-0.5 font-mono tabular-nums font-medium text-slate-900 dark:text-slate-100">
+              {isCloudUser ? `${syncState.pendingCount} item(s)` : 'Local only'}
+            </p>
+          </div>
+          <div>
+            <p className="text-slate-500 dark:text-slate-400">Last Cloud Sync</p>
+            <p className="mt-0.5 font-mono tabular-nums font-medium text-slate-900 dark:text-slate-100">
+              {syncState.lastSyncedAt
+                ? new Date(syncState.lastSyncedAt).toLocaleString('en-IN', {
+                    timeZone: 'Asia/Kolkata',
+                    day: '2-digit',
+                    month: 'short',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })
+                : isCloudUser
+                  ? 'Pending initial sync'
+                  : 'Not connected'}
+            </p>
+          </div>
+        </div>
+
+        {syncState.errorMessage && (
+          <div className="rounded-lg border border-amber-200 dark:border-amber-900/60 bg-amber-50 dark:bg-amber-950/30 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
+            Last sync notice: {syncState.errorMessage}. Local IndexedDB remains unaffected — click Sync Now to retry.
+          </div>
+        )}
       </section>
 
       {/* Danger Zone */}
       <section className="rounded-xl border border-red-200 dark:border-red-900/60 bg-white dark:bg-slate-900 p-6 flex flex-wrap items-center justify-between gap-4">
         <div>
           <h3 className="text-base font-semibold text-red-700 dark:text-red-400">
-            Delete Local Account & Wipe Data
+            {isCloudUser ? 'Delete Cloud & Local Financial Data' : 'Delete Local Account & Wipe Data'}
           </h3>
           <p className="mt-1 text-xs text-slate-500">
-            Permanently deletes this local user profile and all associated financial records from IndexedDB.
+            {isCloudUser
+              ? 'Permanently deletes all your synced financial records from both Firebase Firestore and local IndexedDB, then signs you out.'
+              : 'Permanently deletes this local user profile and all associated financial records from IndexedDB.'}
           </p>
         </div>
         <button
           type="button"
           onClick={() =>
             confirmAction({
-              title: 'Delete account permanently?',
-              message: 'This will permanently wipe your local account and every financial record in IndexedDB. Export a JSON backup first if needed.',
+              title: 'Delete account data permanently?',
+              message: isCloudUser
+                ? 'This will permanently wipe your synced records in Firebase Firestore and local IndexedDB. Export a JSON backup first if needed.'
+                : 'This will permanently wipe your local account and every financial record in IndexedDB. Export a JSON backup first if needed.',
               confirmLabel: 'Delete Account & Data',
               destructive: true,
               onConfirm: deleteCurrentAccount,

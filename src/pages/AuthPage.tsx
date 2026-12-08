@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
-import { IndianRupee, Lock, ShieldCheck } from 'lucide-react';
+import { Cloud, IndianRupee, Lock, ShieldCheck } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
 import { inputClassName, labelClassName, primaryBtnClassName, secondaryBtnClassName } from '../components/ui/CommonUI';
 
 export const AuthPage: React.FC = () => {
-  const { signIn, signUp, continueAsDemo } = useFinance();
+  const { signIn, signUp, signInWithGoogle, continueAsDemo } = useFinance();
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
@@ -12,6 +12,19 @@ export const AuthPage: React.FC = () => {
   const [includeSample, setIncludeSample] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
+
+  const handleGoogleSignIn = async () => {
+    setError(null);
+    setGoogleLoading(true);
+    try {
+      await signInWithGoogle();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Google sign-in failed.');
+    } finally {
+      setGoogleLoading(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -55,14 +68,18 @@ export const AuthPage: React.FC = () => {
               Complete personal finance ledger built for Indian households.
             </h1>
             <p className="mt-3 text-sm leading-relaxed text-slate-300">
-              Track salary slips, monthly expenses, reducing-balance loans, EMIs, SIP XIRR returns, multi-asset investments, budgets, and April–March financial year reports — offline-first in your browser.
+              Track salary slips, monthly expenses, reducing-balance loans, EMIs, SIP XIRR returns, multi-asset investments, budgets, and April–March financial year reports — synced between local IndexedDB and Firebase Firestore.
             </p>
           </div>
 
           <div className="mt-10 pt-6 border-t border-slate-800 space-y-3 text-xs text-slate-300">
             <div className="flex items-start gap-2.5">
+              <Cloud className="h-4 w-4 text-teal-400 shrink-0 mt-0.5" />
+              <span>Sign in with Google for automatic two-way sync across Firebase Firestore and offline IndexedDB.</span>
+            </div>
+            <div className="flex items-start gap-2.5">
               <ShieldCheck className="h-4 w-4 text-teal-400 shrink-0 mt-0.5" />
-              <span>Private local-first IndexedDB storage — works completely offline with zero cloud lock-in.</span>
+              <span>Offline-first local vault — keep recording expenses even without internet; pending edits sync automatically when back online.</span>
             </div>
             <div className="flex items-start gap-2.5">
               <Lock className="h-4 w-4 text-teal-400 shrink-0 mt-0.5" />
@@ -73,7 +90,34 @@ export const AuthPage: React.FC = () => {
 
         {/* Right Auth Form */}
         <div className="p-8 sm:p-10 flex flex-col justify-center">
-          <div className="flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800 w-fit mb-6">
+          {/* Primary Cloud Sync Auth */}
+          <div className="mb-6">
+            <h2 className="text-xl font-semibold text-slate-900 dark:text-slate-100">
+              Sign in to My Finance Manager
+            </h2>
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              Use Google for encrypted Firebase Cloud + local IndexedDB sync, or use a local-only vault on this device.
+            </p>
+            <button
+              type="button"
+              onClick={handleGoogleSignIn}
+              disabled={googleLoading}
+              className={`${primaryBtnClassName} w-full mt-4`}
+            >
+              <Cloud className="h-4 w-4" />
+              <span>{googleLoading ? 'Connecting Google Account...' : 'Continue with Google (Cloud Sync)'}</span>
+            </button>
+          </div>
+
+          <div className="relative my-4 flex items-center">
+            <div className="flex-grow border-t border-slate-200 dark:border-slate-800" />
+            <span className="mx-3 shrink-0 text-[11px] font-medium text-slate-400 dark:text-slate-500">
+              OR LOCAL-ONLY VAULT
+            </span>
+            <div className="flex-grow border-t border-slate-200 dark:border-slate-800" />
+          </div>
+
+          <div className="flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800 w-fit mb-4">
             <button
               type="button"
               onClick={() => {
@@ -86,7 +130,7 @@ export const AuthPage: React.FC = () => {
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
               }`}
             >
-              Sign In
+              Local Sign In
             </button>
             <button
               type="button"
@@ -100,20 +144,11 @@ export const AuthPage: React.FC = () => {
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
               }`}
             >
-              Create Account
+              Create Local Account
             </button>
           </div>
 
-          <h2 className="text-xl font-semibold text-slate-900 dark:text-slate-100">
-            {mode === 'login' ? 'Sign in to your local vault' : 'Create a private local account'}
-          </h2>
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            {mode === 'login'
-              ? 'Access your saved IndexedDB financial workspace on this device.'
-              : 'Each local account keeps an isolated financial ledger in IndexedDB.'}
-          </p>
-
-          <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+          <form onSubmit={handleSubmit} className="space-y-3.5">
             {mode === 'register' && (
               <div>
                 <label className={labelClassName} htmlFor="auth-name">
@@ -182,23 +217,20 @@ export const AuthPage: React.FC = () => {
             <button
               type="submit"
               disabled={submitting}
-              className={`${primaryBtnClassName} w-full`}
+              className={`${secondaryBtnClassName} w-full`}
             >
-              {submitting ? 'Please wait...' : mode === 'login' ? 'Sign In' : 'Create Local Workspace'}
+              {submitting ? 'Please wait...' : mode === 'login' ? 'Sign In Locally' : 'Create Local Workspace'}
             </button>
           </form>
 
-          <div className="mt-6 pt-5 border-t border-slate-200 dark:border-slate-800">
+          <div className="mt-5 pt-4 border-t border-slate-200 dark:border-slate-800">
             <button
               type="button"
               onClick={continueAsDemo}
-              className={`${secondaryBtnClassName} w-full`}
+              className="w-full text-center text-xs font-medium text-teal-700 dark:text-teal-400 hover:underline cursor-pointer"
             >
-              Open Demo Workspace (Local Mode)
+              Explore Demo Workspace (Offline Local Mode)
             </button>
-            <p className="mt-2.5 text-center text-[11px] text-slate-500 dark:text-slate-400">
-              Demo credentials: <span className="font-mono">demo@myfinancemanager.local</span> / <span className="font-mono">demo1234</span>
-            </p>
           </div>
         </div>
       </div>

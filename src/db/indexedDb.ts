@@ -20,10 +20,9 @@ import {
 } from '../types/finance';
 
 export const DB_NAME = 'my_finance_manager_db';
-export const DB_VERSION = 1;
+export const DB_VERSION = 2;
 
-export type StoreName =
-  | 'users'
+export type SyncableStoreName =
   | 'profiles'
   | 'salaryRecords'
   | 'incomeCategories'
@@ -41,6 +40,8 @@ export type StoreName =
   | 'budgets'
   | 'financialGoals'
   | 'appSettings';
+
+export type StoreName = 'users' | SyncableStoreName;
 
 export const ALL_STORES: StoreName[] = [
   'users',
@@ -63,7 +64,20 @@ export const ALL_STORES: StoreName[] = [
   'appSettings',
 ];
 
-export const USER_DATA_STORES: StoreName[] = ALL_STORES.filter((s) => s !== 'users');
+export const USER_DATA_STORES: SyncableStoreName[] = ALL_STORES.filter(
+  (s): s is SyncableStoreName => s !== 'users'
+);
+
+export const SYNC_OUTBOX_STORE = 'syncOutbox';
+
+export interface SyncOutboxItem {
+  id: string; // `${userId}:${store}:${recordId}` for automatic coalescing
+  userId: string;
+  store: SyncableStoreName;
+  recordId: string;
+  op: 'upsert' | 'delete';
+  queuedAt: string;
+}
 
 let dbPromise: Promise<IDBPDatabase> | null = null;
 
@@ -79,6 +93,10 @@ export function getFinanceDB(): Promise<IDBPDatabase> {
               store.createIndex('by_email', 'email', { unique: true });
             }
           }
+        }
+        if (!db.objectStoreNames.contains(SYNC_OUTBOX_STORE)) {
+          const outbox = db.createObjectStore(SYNC_OUTBOX_STORE, { keyPath: 'id' });
+          outbox.createIndex('by_userId', 'userId');
         }
       },
     });
@@ -116,6 +134,11 @@ export async function getAllForUser<T>(store: StoreName, userId: string): Promis
   return (await db.getAllFromIndex(store, 'by_userId', userId)) as T[];
 }
 
+export async function getRecordById<T>(store: StoreName, id: string): Promise<T | undefined> {
+  const db = await getFinanceDB();
+  return (await db.get(store, id)) as T | undefined;
+}
+
 export async function putRecord<T extends { id: string }>(store: StoreName, record: T): Promise<void> {
   const db = await getFinanceDB();
   await db.put(store, record);
@@ -136,6 +159,75 @@ export async function deleteRecord(store: StoreName, id: string): Promise<void> 
   await db.delete(store, id);
 }
 
+export async function enqueueSyncOp(
+  userId: string,
+  store: SyncableStoreName,
+  recordId: string,
+  op: 'upsert' | 'delete'
+): Promise<void> {
+  const db = await getFinanceDB();
+  const item: SyncOutboxItem = {
+    id: `${userId}:${store}:${recordId}`,
+    userId,
+    store,
+    recordId,
+    op,
+    queuedAt: new Date().toISOString(),
+  };
+  await db.put(SYNC_OUTBOX_STORE, item);
+}
+
+export async function enqueueManySyncOps(
+  userId: string,
+  store: SyncableStoreName,
+  recordIds: string[],
+  op: 'upsert' | 'delete'
+): Promise<void> {
+  if (recordIds.length === 0) return;
+  const db = await getFinanceDB();
+  const tx = db.transaction(SYNC_OUTBOX_STORE, 'readwrite');
+  const now = new Date().toISOString();
+  for (const recordId of recordIds) {
+    const item: SyncOutboxItem = {
+      id: `${userId}:${store}:${recordId}`,
+      userId,
+      store,
+      recordId,
+      op,
+      queuedAt: now,
+    };
+    tx.store.put(item);
+  }
+  await tx.done;
+}
+
+export async function getOutboxForUser(userId: string): Promise<SyncOutboxItem[]> {
+  const db = await getFinanceDB();
+  return (await db.getAllFromIndex(SYNC_OUTBOX_STORE, 'by_userId', userId)) as SyncOutboxItem[];
+}
+
+export async function removeOutboxItems(ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
+  const db = await getFinanceDB();
+  const tx = db.transaction(SYNC_OUTBOX_STORE, 'readwrite');
+  for (const id of ids) {
+    tx.store.delete(id);
+  }
+  await tx.done;
+}
+
+export async function clearOutboxForUser(userId: string): Promise<void> {
+  const db = await getFinanceDB();
+  const tx = db.transaction(SYNC_OUTBOX_STORE, 'readwrite');
+  const index = tx.store.index('by_userId');
+  let cursor = await index.openCursor(userId);
+  while (cursor) {
+    await cursor.delete();
+    cursor = await cursor.continue();
+  }
+  await tx.done;
+}
+
 export async function clearStoreForUser(store: StoreName, userId: string): Promise<void> {
   const db = await getFinanceDB();
   const tx = db.transaction(store, 'readwrite');
@@ -152,6 +244,7 @@ export async function clearAllUserData(userId: string, includeUserAccount = fals
   for (const store of USER_DATA_STORES) {
     await clearStoreForUser(store, userId);
   }
+  await clearOutboxForUser(userId);
   if (includeUserAccount) {
     await deleteRecord('users', userId);
   }

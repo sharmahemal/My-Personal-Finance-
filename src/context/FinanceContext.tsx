@@ -1,19 +1,31 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { onAuthStateChanged, signInWithPopup, signOut as firebaseSignOut } from 'firebase/auth';
+import { auth, googleProvider } from '../firebase';
 import {
   clearAllUserData,
-  deleteRecord,
+  deleteRecord as dbDeleteRecord,
+  enqueueManySyncOps,
+  enqueueSyncOp,
   exportUserBundle,
   findUserByEmail,
   generateId,
   getAllForUser,
+  getOutboxForUser,
   getUserById,
   hashPassword,
   importUserBundle,
-  putManyRecords,
-  putRecord,
+  putManyRecords as dbPutManyRecords,
+  putRecord as dbPutRecord,
   StoreName,
+  SyncableStoreName,
 } from '../db/indexedDb';
 import { initializeBaseDefaultsForUser, seedSampleFinanceData } from '../db/seedData';
+import {
+  deleteAllCloudDataForUser,
+  pushOutboxToFirestore,
+  replaceCloudDataWithLocal,
+  syncAllWithFirestore,
+} from '../services/firebaseSync';
 import {
   AccountRecord,
   AppSettingsRecord,
@@ -35,6 +47,7 @@ import {
   SalaryRecord,
   SipPlanRecord,
   SipTransactionRecord,
+  SyncState,
   ToastMessage,
   TransactionRecord,
   UserProfile,
@@ -71,16 +84,20 @@ interface FinanceContextValue {
   setSelectedMonth: (m: number) => void;
   setSelectedYear: (y: number) => void;
 
-  // Auth & Loading
+  // Auth, Cloud Sync & Loading
   loading: boolean;
   currentUser: LocalUser | null;
+  isCloudUser: boolean;
+  syncState: SyncState;
   profile: UserProfile | null;
   settings: AppSettingsRecord | null;
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (displayName: string, email: string, password: string, withSampleData: boolean) => Promise<void>;
+  signInWithGoogle: () => Promise<void>;
   continueAsDemo: () => Promise<void>;
-  signOut: () => void;
+  signOut: () => Promise<void>;
   deleteCurrentAccount: () => Promise<void>;
+  syncNow: (silent?: boolean) => Promise<void>;
 
   // Collections
   salaryRecords: SalaryRecord[];
@@ -203,6 +220,19 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [confirmState, setConfirmState] = useState<ConfirmConfig | null>(null);
+  const [syncState, setSyncState] = useState<SyncState>({
+    status: 'local-only',
+    lastSyncedAt: null,
+    pendingCount: 0,
+    errorMessage: null,
+  });
+
+  const currentUserRef = useRef<LocalUser | null>(null);
+  currentUserRef.current = currentUser;
+  const syncInFlightRef = useRef(false);
+  const resyncNeededRef = useRef(false);
+
+  const isCloudUser = Boolean(currentUser?.isCloud);
 
   const notify = useCallback((type: ToastMessage['type'], title: string, description?: string) => {
     const id = generateId('toast');
@@ -215,6 +245,100 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const confirmAction = useCallback((config: ConfirmConfig) => {
     setConfirmState(config);
   }, []);
+
+  const flushCloudOutbox = useCallback(async (uid: string) => {
+    if (!auth.currentUser || auth.currentUser.uid !== uid) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      const queued = await getOutboxForUser(uid);
+      setSyncState((prev) => ({
+        ...prev,
+        status: 'offline',
+        pendingCount: queued.length,
+        errorMessage: null,
+      }));
+      return;
+    }
+
+    if (syncInFlightRef.current) {
+      resyncNeededRef.current = true;
+      return;
+    }
+
+    syncInFlightRef.current = true;
+    setSyncState((prev) => ({ ...prev, status: 'syncing', errorMessage: null }));
+    try {
+      const { remaining } = await pushOutboxToFirestore(uid);
+      setSyncState((prev) => ({
+        status: remaining === 0 ? 'synced' : 'offline',
+        lastSyncedAt: remaining === 0 ? new Date().toISOString() : prev.lastSyncedAt,
+        pendingCount: remaining,
+        errorMessage: null,
+      }));
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Cloud sync failed';
+      const queued = await getOutboxForUser(uid);
+      setSyncState((prev) => ({
+        ...prev,
+        status: 'error',
+        pendingCount: queued.length,
+        errorMessage: msg,
+      }));
+    } finally {
+      syncInFlightRef.current = false;
+      if (resyncNeededRef.current) {
+        resyncNeededRef.current = false;
+        void flushCloudOutbox(uid);
+      }
+    }
+  }, []);
+
+  // Local-first IndexedDB persistence wrappers that automatically queue + push to Firestore for cloud users
+  const putRecord = useCallback(
+    async <T extends { id: string }>(store: StoreName, record: T): Promise<void> => {
+      await dbPutRecord(store, record);
+      const activeUser = currentUserRef.current;
+      if (store !== 'users' && activeUser?.isCloud && auth.currentUser?.uid === activeUser.id) {
+        await enqueueSyncOp(activeUser.id, store as SyncableStoreName, record.id, 'upsert');
+        const queued = await getOutboxForUser(activeUser.id);
+        setSyncState((prev) => ({ ...prev, pendingCount: queued.length }));
+        void flushCloudOutbox(activeUser.id);
+      }
+    },
+    [flushCloudOutbox]
+  );
+
+  const putManyRecords = useCallback(
+    async <T extends { id: string }>(store: StoreName, records: T[]): Promise<void> => {
+      await dbPutManyRecords(store, records);
+      const activeUser = currentUserRef.current;
+      if (store !== 'users' && activeUser?.isCloud && auth.currentUser?.uid === activeUser.id && records.length > 0) {
+        await enqueueManySyncOps(
+          activeUser.id,
+          store as SyncableStoreName,
+          records.map((r) => r.id),
+          'upsert'
+        );
+        const queued = await getOutboxForUser(activeUser.id);
+        setSyncState((prev) => ({ ...prev, pendingCount: queued.length }));
+        void flushCloudOutbox(activeUser.id);
+      }
+    },
+    [flushCloudOutbox]
+  );
+
+  const deleteRecord = useCallback(
+    async (store: StoreName, id: string): Promise<void> => {
+      await dbDeleteRecord(store, id);
+      const activeUser = currentUserRef.current;
+      if (store !== 'users' && activeUser?.isCloud && auth.currentUser?.uid === activeUser.id) {
+        await enqueueSyncOp(activeUser.id, store as SyncableStoreName, id, 'delete');
+        const queued = await getOutboxForUser(activeUser.id);
+        setSyncState((prev) => ({ ...prev, pendingCount: queued.length }));
+        void flushCloudOutbox(activeUser.id);
+      }
+    },
+    [flushCloudOutbox]
+  );
 
   const theme: 'light' | 'dark' = settings?.theme ?? 'light';
 
@@ -299,55 +423,233 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         passwordHash,
         salt,
         isDemo: true,
+        isCloud: false,
         createdAt: now,
         updatedAt: now,
       };
-      await putRecord('users', demoUser);
-      await seedSampleFinanceData(DEMO_USER_ID, demoUser.displayName, demoUser.email);
+      await dbPutRecord('users', demoUser);
+      await seedSampleFinanceData(DEMO_USER_ID, demoUser.displayName, demoUser.email, 'local-only');
     }
     localStorage.setItem(SESSION_KEY, demoUser.id);
     setCurrentUser(demoUser);
+    setSyncState({ status: 'local-only', lastSyncedAt: null, pendingCount: 0, errorMessage: null });
     await hydrateUserData(demoUser.id);
   }, [hydrateUserData]);
 
-  // Boot session from IndexedDB
+  const runFullCloudSync = useCallback(
+    async (uid: string, displayName: string, email: string, silent = false) => {
+      if (!auth.currentUser || auth.currentUser.uid !== uid) return;
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        const queued = await getOutboxForUser(uid);
+        setSyncState((prev) => ({
+          ...prev,
+          status: 'offline',
+          pendingCount: queued.length,
+          errorMessage: null,
+        }));
+        if (!silent) {
+          notify('warning', 'Offline mode', 'Changes are saved locally and will sync when back online.');
+        }
+        return;
+      }
+
+      if (syncInFlightRef.current) return;
+      syncInFlightRef.current = true;
+      setSyncState((prev) => ({ ...prev, status: 'syncing', errorMessage: null }));
+
+      try {
+        const res = await syncAllWithFirestore(uid);
+
+        // If brand-new cloud user has neither cloud nor local categories/accounts, initialize Indian defaults
+        const [localAccs, localCats] = await Promise.all([
+          getAllForUser<AccountRecord>('accounts', uid),
+          getAllForUser<CategoryItem>('expenseCategories', uid),
+        ]);
+
+        if (res.totalCloudDocs === 0 && localAccs.length === 0 && localCats.length === 0) {
+          await initializeBaseDefaultsForUser(uid, displayName, email, 'firebase-cloud');
+          await syncAllWithFirestore(uid);
+        } else {
+          // Ensure settings reflect cloud sync mode
+          const existingSettings = await getAllForUser<AppSettingsRecord>('appSettings', uid);
+          if (existingSettings[0] && existingSettings[0].firebaseSyncMode !== 'firebase-cloud') {
+            const updatedSettings: AppSettingsRecord = {
+              ...existingSettings[0],
+              firebaseSyncMode: 'firebase-cloud',
+              updatedAt: new Date().toISOString(),
+            };
+            await dbPutRecord('appSettings', updatedSettings);
+            await enqueueSyncOp(uid, 'appSettings', updatedSettings.id, 'upsert');
+            await pushOutboxToFirestore(uid);
+          }
+        }
+
+        await hydrateUserData(uid);
+        const queued = await getOutboxForUser(uid);
+        setSyncState({
+          status: queued.length === 0 ? 'synced' : 'offline',
+          lastSyncedAt: res.syncedAt,
+          pendingCount: queued.length,
+          errorMessage: null,
+        });
+
+        if (!silent) {
+          notify(
+            'success',
+            'Cloud sync complete',
+            res.pulledCount > 0 || res.pushedCount > 0
+              ? `Synced ${res.pulledCount} downloaded and ${res.pushedCount} uploaded record(s).`
+              : 'Local IndexedDB and Firebase Firestore are up to date.'
+          );
+        }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Unable to sync with Firebase Firestore';
+        const queued = await getOutboxForUser(uid);
+        setSyncState((prev) => ({
+          ...prev,
+          status: 'error',
+          pendingCount: queued.length,
+          errorMessage: msg,
+        }));
+        if (!silent) {
+          notify('error', 'Cloud sync failed', 'Local changes remain safe in IndexedDB.');
+        }
+      } finally {
+        syncInFlightRef.current = false;
+      }
+    },
+    [hydrateUserData, notify]
+  );
+
+  const syncNow = useCallback(
+    async (silent = false) => {
+      const u = currentUserRef.current;
+      if (!u?.isCloud) return;
+      await runFullCloudSync(u.id, profile?.fullName ?? u.displayName, u.email, silent);
+    },
+    [profile, runFullCloudSync]
+  );
+
+  // Boot auth & session: Firebase Auth (Cloud + Local-First IndexedDB) OR Local-Only IndexedDB fallback
   useEffect(() => {
     let active = true;
-    (async () => {
+    const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
       try {
-        const storedUid = localStorage.getItem(SESSION_KEY);
-        if (storedUid === '__SIGNED_OUT__') {
-          if (active) setCurrentUser(null);
-        } else if (storedUid) {
-          const u = await getUserById(storedUid);
-          if (u && active) {
-            setCurrentUser(u);
-            await hydrateUserData(u.id);
+        if (fbUser) {
+          const now = new Date().toISOString();
+          const existingLocal = await getUserById(fbUser.uid);
+          const cloudUser: LocalUser = {
+            id: fbUser.uid,
+            userId: fbUser.uid,
+            email: (fbUser.email ?? '').toLowerCase(),
+            displayName: fbUser.displayName ?? existingLocal?.displayName ?? 'Cloud User',
+            passwordHash: existingLocal?.passwordHash ?? 'firebase_google_oauth',
+            salt: existingLocal?.salt ?? 'firebase',
+            isDemo: false,
+            isCloud: true,
+            photoURL: fbUser.photoURL ?? undefined,
+            createdAt: existingLocal?.createdAt ?? now,
+            updatedAt: now,
+          };
+          try {
+            await dbPutRecord('users', cloudUser);
+          } catch {
+            // Email index collision if user previously had a local account with the same email; proceed with cloud session cleanly
+          }
+
+          if (!active) return;
+          localStorage.setItem(SESSION_KEY, cloudUser.id);
+          setCurrentUser(cloudUser);
+          await hydrateUserData(cloudUser.id);
+          if (active) setLoading(false);
+
+          // Run two-way sync between IndexedDB and Firebase Firestore
+          await runFullCloudSync(cloudUser.id, cloudUser.displayName, cloudUser.email, true);
+        } else {
+          // No Firebase user: boot local-only IndexedDB session or demo workspace
+          const storedUid = localStorage.getItem(SESSION_KEY);
+          if (storedUid === '__SIGNED_OUT__') {
+            if (active) {
+              setCurrentUser(null);
+              setSyncState({ status: 'local-only', lastSyncedAt: null, pendingCount: 0, errorMessage: null });
+            }
+          } else if (storedUid) {
+            const u = await getUserById(storedUid);
+            if (u && !u.isCloud && active) {
+              setCurrentUser(u);
+              setSyncState({ status: 'local-only', lastSyncedAt: null, pendingCount: 0, errorMessage: null });
+              await hydrateUserData(u.id);
+            } else if (active) {
+              await ensureDemoUserAndEnter();
+            }
           } else if (active) {
             await ensureDemoUserAndEnter();
           }
-        } else if (active) {
-          await ensureDemoUserAndEnter();
+          if (active) setLoading(false);
         }
       } catch (err) {
-        console.error('Failed to initialize IndexedDB workspace:', err);
-      } finally {
+        console.error('Failed to initialize workspace session:', err);
         if (active) setLoading(false);
       }
-    })();
+    });
+
     return () => {
       active = false;
+      unsubscribe();
     };
-  }, [ensureDemoUserAndEnter, hydrateUserData]);
+  }, [ensureDemoUserAndEnter, hydrateUserData, runFullCloudSync]);
+
+  // Automatic reconnect synchronization when browser regains internet connectivity
+  useEffect(() => {
+    const handleOnline = () => {
+      const u = currentUserRef.current;
+      if (u?.isCloud && auth.currentUser?.uid === u.id) {
+        void runFullCloudSync(u.id, u.displayName, u.email, true);
+      }
+    };
+    const handleOffline = () => {
+      if (currentUserRef.current?.isCloud) {
+        setSyncState((prev) => ({ ...prev, status: 'offline' }));
+      }
+    };
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, [runFullCloudSync]);
+
+  const signInWithGoogle = useCallback(async () => {
+    try {
+      const result = await signInWithPopup(auth, googleProvider);
+      setActivePage('dashboard');
+      notify(
+        'success',
+        `Signed in as ${result.user.displayName ?? result.user.email}`,
+        'Two-way Firebase Cloud & IndexedDB sync is active.'
+      );
+    } catch (err) {
+      const code = (err as { code?: string })?.code;
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        return;
+      }
+      throw new Error(err instanceof Error ? err.message : 'Google sign-in failed.');
+    }
+  }, [notify]);
 
   const signIn = useCallback(
     async (email: string, password: string) => {
+      if (auth.currentUser) {
+        await firebaseSignOut(auth);
+      }
       const user = await findUserByEmail(email);
-      if (!user) throw new Error('No local account found for this email address.');
+      if (!user || user.isCloud) throw new Error('No local account found for this email address.');
       const hash = await hashPassword(password, user.salt);
       if (hash !== user.passwordHash) throw new Error('Incorrect password. Please try again.');
       localStorage.setItem(SESSION_KEY, user.id);
       setCurrentUser(user);
+      setSyncState({ status: 'local-only', lastSyncedAt: null, pendingCount: 0, errorMessage: null });
       await hydrateUserData(user.id);
       setActivePage('dashboard');
       notify('success', `Welcome back, ${user.displayName}`);
@@ -357,6 +659,9 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const signUp = useCallback(
     async (displayName: string, email: string, password: string, withSampleData: boolean) => {
+      if (auth.currentUser) {
+        await firebaseSignOut(auth);
+      }
       const normalized = email.trim().toLowerCase();
       const existing = await findUserByEmail(normalized);
       if (existing) throw new Error('An account with this email already exists on this device.');
@@ -371,17 +676,19 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         displayName: displayName.trim(),
         passwordHash,
         salt,
+        isCloud: false,
         createdAt: now,
         updatedAt: now,
       };
-      await putRecord('users', user);
+      await dbPutRecord('users', user);
       if (withSampleData) {
-        await seedSampleFinanceData(id, user.displayName, user.email);
+        await seedSampleFinanceData(id, user.displayName, user.email, 'local-only');
       } else {
-        await initializeBaseDefaultsForUser(id, user.displayName, user.email);
+        await initializeBaseDefaultsForUser(id, user.displayName, user.email, 'local-only');
       }
       localStorage.setItem(SESSION_KEY, id);
       setCurrentUser(user);
+      setSyncState({ status: 'local-only', lastSyncedAt: null, pendingCount: 0, errorMessage: null });
       await hydrateUserData(id);
       setActivePage('dashboard');
       notify('success', 'Local workspace created', 'Your data is stored privately in IndexedDB.');
@@ -392,6 +699,9 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const continueAsDemo = useCallback(async () => {
     setLoading(true);
     try {
+      if (auth.currentUser) {
+        await firebaseSignOut(auth);
+      }
       await ensureDemoUserAndEnter();
       setActivePage('dashboard');
       notify('info', 'Demo workspace active', 'You can clear sample data anytime in Settings.');
@@ -400,18 +710,38 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
   }, [ensureDemoUserAndEnter, notify]);
 
-  const signOut = useCallback(() => {
+  const signOut = useCallback(async () => {
     localStorage.setItem(SESSION_KEY, '__SIGNED_OUT__');
+    if (auth.currentUser) {
+      await firebaseSignOut(auth);
+    }
     setCurrentUser(null);
+    setSyncState({ status: 'local-only', lastSyncedAt: null, pendingCount: 0, errorMessage: null });
     notify('info', 'Signed out');
   }, [notify]);
 
   const deleteCurrentAccount = useCallback(async () => {
     if (!currentUser) return;
-    await clearAllUserData(currentUser.id, true);
+    const uid = currentUser.id;
+    const wasCloud = Boolean(currentUser.isCloud);
+    if (wasCloud && auth.currentUser?.uid === uid) {
+      try {
+        await deleteAllCloudDataForUser(uid);
+      } catch (err) {
+        console.error('Error clearing cloud data:', err);
+      }
+      await firebaseSignOut(auth);
+    }
+    await clearAllUserData(uid, true);
     localStorage.setItem(SESSION_KEY, '__SIGNED_OUT__');
     setCurrentUser(null);
-    notify('success', 'Account and all local financial data deleted');
+    setSyncState({ status: 'local-only', lastSyncedAt: null, pendingCount: 0, errorMessage: null });
+    notify(
+      'success',
+      wasCloud
+        ? 'Cloud & local financial data deleted'
+        : 'Account and all local financial data deleted'
+    );
   }, [currentUser, notify]);
 
   const requireUid = () => {
@@ -1380,20 +1710,68 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     setNotifications((prev) => prev.filter((n) => n.id !== id));
   }, []);
 
-  // Backup, Restore, Sample Data
+  // Backup, Restore, Sample Data (automatically mirrored to Firestore for cloud users)
   const loadSampleDataset = useCallback(async () => {
     const uid = requireUid();
+    const mode = currentUser?.isCloud ? 'firebase-cloud' : 'local-only';
     await clearAllUserData(uid, false);
-    await seedSampleFinanceData(uid, profile?.fullName ?? currentUser?.displayName ?? 'User', currentUser?.email ?? '');
+    await seedSampleFinanceData(
+      uid,
+      profile?.fullName ?? currentUser?.displayName ?? 'User',
+      currentUser?.email ?? '',
+      mode
+    );
     await hydrateUserData(uid);
+    if (currentUser?.isCloud && auth.currentUser?.uid === uid) {
+      setSyncState((prev) => ({ ...prev, status: 'syncing', errorMessage: null }));
+      try {
+        await replaceCloudDataWithLocal(uid);
+        setSyncState({
+          status: 'synced',
+          lastSyncedAt: new Date().toISOString(),
+          pendingCount: 0,
+          errorMessage: null,
+        });
+      } catch (err) {
+        setSyncState((prev) => ({
+          ...prev,
+          status: 'error',
+          errorMessage: err instanceof Error ? err.message : 'Cloud sync failed',
+        }));
+      }
+    }
     notify('success', 'Sample dataset loaded');
   }, [currentUser, profile, hydrateUserData, notify]);
 
   const clearSampleAndAllData = useCallback(async () => {
     const uid = requireUid();
+    const mode = currentUser?.isCloud ? 'firebase-cloud' : 'local-only';
     await clearAllUserData(uid, false);
-    await initializeBaseDefaultsForUser(uid, profile?.fullName ?? currentUser?.displayName ?? 'User', currentUser?.email ?? '');
+    await initializeBaseDefaultsForUser(
+      uid,
+      profile?.fullName ?? currentUser?.displayName ?? 'User',
+      currentUser?.email ?? '',
+      mode
+    );
     await hydrateUserData(uid);
+    if (currentUser?.isCloud && auth.currentUser?.uid === uid) {
+      setSyncState((prev) => ({ ...prev, status: 'syncing', errorMessage: null }));
+      try {
+        await replaceCloudDataWithLocal(uid);
+        setSyncState({
+          status: 'synced',
+          lastSyncedAt: new Date().toISOString(),
+          pendingCount: 0,
+          errorMessage: null,
+        });
+      } catch (err) {
+        setSyncState((prev) => ({
+          ...prev,
+          status: 'error',
+          errorMessage: err instanceof Error ? err.message : 'Cloud sync failed',
+        }));
+      }
+    }
     notify('success', 'All financial records cleared', 'Default categories and accounts have been preserved.');
   }, [currentUser, profile, hydrateUserData, notify]);
 
@@ -1418,6 +1796,24 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       const parsed = JSON.parse(jsonText) as CompleteFinanceBundle;
       await importUserBundle(uid, parsed);
       await hydrateUserData(uid);
+      if (currentUser?.isCloud && auth.currentUser?.uid === uid) {
+        setSyncState((prev) => ({ ...prev, status: 'syncing', errorMessage: null }));
+        try {
+          await replaceCloudDataWithLocal(uid);
+          setSyncState({
+            status: 'synced',
+            lastSyncedAt: new Date().toISOString(),
+            pendingCount: 0,
+            errorMessage: null,
+          });
+        } catch (err) {
+          setSyncState((prev) => ({
+            ...prev,
+            status: 'error',
+            errorMessage: err instanceof Error ? err.message : 'Cloud sync failed',
+          }));
+        }
+      }
       notify('success', 'Backup restored successfully');
     },
     [currentUser, hydrateUserData, notify]
@@ -1450,13 +1846,17 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     setSelectedYear,
     loading,
     currentUser,
+    isCloudUser,
+    syncState,
     profile,
     settings,
     signIn,
     signUp,
+    signInWithGoogle,
     continueAsDemo,
     signOut,
     deleteCurrentAccount,
+    syncNow,
     salaryRecords,
     incomeCategories,
     expenseCategories,

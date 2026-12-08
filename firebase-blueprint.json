@@ -1,0 +1,459 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user financial profile stored under owner-only private subcollection.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "occupation": { "type": "string", "maxLength": 120 },
+        "panMasked": { "type": "string", "maxLength": 20 },
+        "currency": { "type": "string", "enum": ["INR"] },
+        "timezone": { "type": "string", "enum": ["Asia/Kolkata"] },
+        "dateFormat": { "type": "string", "enum": ["DD-MM-YYYY"] },
+        "financialYearStartMonth": { "type": "number" },
+        "clientUpdatedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "fullName", "email", "currency", "timezone", "dateFormat", "financialYearStartMonth", "clientUpdatedAt", "createdAt", "updatedAt"]
+    },
+    "AppSettings": {
+      "title": "AppSettings",
+      "description": "User application preferences and reminder settings.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "theme": { "type": "string", "enum": ["light", "dark"] },
+        "currency": { "type": "string", "enum": ["INR"] },
+        "timezone": { "type": "string", "enum": ["Asia/Kolkata"] },
+        "dateFormat": { "type": "string", "enum": ["DD-MM-YYYY"] },
+        "financialYearStartMonth": { "type": "number" },
+        "includeEmiInExpensesReport": { "type": "boolean" },
+        "includeSipInCashOutflow": { "type": "boolean" },
+        "browserNotificationsEnabled": { "type": "boolean" },
+        "reminder2DaysBefore": { "type": "boolean" },
+        "reminder1DayBefore": { "type": "boolean" },
+        "reminderOnDueDate": { "type": "boolean" },
+        "customReminderTime": { "type": "string", "maxLength": 10 },
+        "sampleDataLoaded": { "type": "boolean" },
+        "firebaseSyncMode": { "type": "string", "enum": ["local-only", "firebase-env", "firebase-cloud"] },
+        "clientUpdatedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "theme", "currency", "timezone", "dateFormat", "financialYearStartMonth", "includeEmiInExpensesReport", "includeSipInCashOutflow", "browserNotificationsEnabled", "reminder2DaysBefore", "reminder1DayBefore", "reminderOnDueDate", "customReminderTime", "sampleDataLoaded", "firebaseSyncMode", "clientUpdatedAt", "createdAt", "updatedAt"]
+    },
+    "CategoryItem": {
+      "title": "CategoryItem",
+      "description": "Income, expense, investment, loan, or bill category.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 80 },
+        "type": { "type": "string", "enum": ["income", "expense", "loan", "investment", "bills", "other"] },
+        "icon": { "type": "string", "maxLength": 40 },
+        "color": { "type": "string", "maxLength": 20 },
+        "isDefault": { "type": "boolean" },
+        "clientUpdatedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "name", "type", "icon", "color", "clientUpdatedAt", "createdAt", "updatedAt"]
+    },
+    "SalaryRecord": {
+      "title": "SalaryRecord",
+      "description": "Monthly salary slip breakdown with gross, deductions, and net in-hand pay.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "salaryName": { "type": "string", "maxLength": 120 },
+        "employer": { "type": "string", "maxLength": 120 },
+        "basicSalary": { "type": "number" },
+        "hra": { "type": "number" },
+        "specialAllowance": { "type": "number" },
+        "otherAllowances": { "type": "number" },
+        "incentives": { "type": "number" },
+        "bonus": { "type": "number" },
+        "pf": { "type": "number" },
+        "professionalTax": { "type": "number" },
+        "otherDeductions": { "type": "number" },
+        "totalDeductions": { "type": "number" },
+        "grossSalary": { "type": "number" },
+        "netSalary": { "type": "number" },
+        "creditDate": { "type": "string", "maxLength": 10 },
+        "month": { "type": "number" },
+        "year": { "type": "number" },
+        "accountId": { "type": "string", "maxLength": 128 },
+        "credited": { "type": "boolean" },
+        "transactionId": { "type": "string", "maxLength": 128 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "clientUpdatedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "salaryName", "employer", "basicSalary", "hra", "specialAllowance", "otherAllowances", "incentives", "bonus", "pf", "professionalTax", "otherDeductions", "totalDeductions", "grossSalary", "netSalary", "creditDate", "month", "year", "accountId", "credited", "clientUpdatedAt", "createdAt", "updatedAt"]
+    },
+    "TransactionRecord": {
+      "title": "TransactionRecord",
+      "description": "Unified financial transaction ledger entry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 160 },
+        "type": { "type": "string", "enum": ["income", "expense", "emi", "sip", "investment", "transfer"] },
+        "categoryId": { "type": "string", "maxLength": 128 },
+        "categoryName": { "type": "string", "maxLength": 80 },
+        "amount": { "type": "number" },
+        "date": { "type": "string", "maxLength": 10 },
+        "paymentMethod": { "type": "string", "maxLength": 40 },
+        "accountId": { "type": "string", "maxLength": 128 },
+        "toAccountId": { "type": "string", "maxLength": 128 },
+        "relatedLoanId": { "type": "string", "maxLength": 128 },
+        "relatedEmiId": { "type": "string", "maxLength": 128 },
+        "relatedSipId": { "type": "string", "maxLength": 128 },
+        "relatedInvestmentId": { "type": "string", "maxLength": 128 },
+        "relatedSalaryId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["Upcoming", "Due Soon", "Overdue", "Paid", "Partial"] },
+        "recurring": { "type": "boolean" },
+        "recurrenceDay": { "type": "number" },
+        "description": { "type": "string", "maxLength": 500 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "receiptName": { "type": "string", "maxLength": 160 },
+        "clientUpdatedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "title", "type", "categoryId", "categoryName", "amount", "date", "paymentMethod", "accountId", "status", "recurring", "clientUpdatedAt", "createdAt", "updatedAt"]
+    },
+    "LoanRecord": {
+      "title": "LoanRecord",
+      "description": "Loan account with reducing-balance EMI parameters, prepayments, and lender reconciliations.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "loanName": { "type": "string", "maxLength": 120 },
+        "loanType": { "type": "string", "maxLength": 40 },
+        "lender": { "type": "string", "maxLength": 120 },
+        "originalAmount": { "type": "number" },
+        "outstandingPrincipal": { "type": "number" },
+        "estimatedOutstandingPrincipal": { "type": "number" },
+        "interestRate": { "type": "number" },
+        "interestType": { "type": "string", "enum": ["Fixed", "Floating"] },
+        "startDate": { "type": "string", "maxLength": 10 },
+        "endDate": { "type": "string", "maxLength": 10 },
+        "tenureMonths": { "type": "number" },
+        "emiAmount": { "type": "number" },
+        "emiDueDay": { "type": "number" },
+        "emiFrequency": { "type": "string", "enum": ["Monthly", "Quarterly"] },
+        "accountRef": { "type": "string", "maxLength": 80 },
+        "linkedAccountId": { "type": "string", "maxLength": 128 },
+        "reminderDaysBefore": { "type": "number" },
+        "prepayments": { "type": "array" },
+        "reconciliations": { "type": "array" },
+        "notes": { "type": "string", "maxLength": 500 },
+        "clientUpdatedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "loanName", "loanType", "lender", "originalAmount", "outstandingPrincipal", "estimatedOutstandingPrincipal", "interestRate", "interestType", "startDate", "endDate", "tenureMonths", "emiAmount", "emiDueDay", "emiFrequency", "reminderDaysBefore", "prepayments", "reconciliations", "clientUpdatedAt", "createdAt", "updatedAt"]
+    },
+    "EmiScheduleRecord": {
+      "title": "EmiScheduleRecord",
+      "description": "Monthly EMI schedule installment connected to a loan.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "loanId": { "type": "string", "maxLength": 128 },
+        "loanName": { "type": "string", "maxLength": 120 },
+        "installmentNumber": { "type": "number" },
+        "periodKey": { "type": "string", "maxLength": 10 },
+        "emiAmount": { "type": "number" },
+        "paidAmount": { "type": "number" },
+        "principalComponent": { "type": "number" },
+        "interestComponent": { "type": "number" },
+        "dueDate": { "type": "string", "maxLength": 10 },
+        "paymentDate": { "type": "string", "maxLength": 10 },
+        "status": { "type": "string", "enum": ["Upcoming", "Due Soon", "Overdue", "Paid", "Partial"] },
+        "accountId": { "type": "string", "maxLength": 128 },
+        "transactionId": { "type": "string", "maxLength": 128 },
+        "transactionRef": { "type": "string", "maxLength": 80 },
+        "lateFee": { "type": "number" },
+        "reminderDaysBefore": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 500 },
+        "clientUpdatedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "loanId", "loanName", "installmentNumber", "periodKey", "emiAmount", "paidAmount", "principalComponent", "interestComponent", "dueDate", "status", "lateFee", "reminderDaysBefore", "clientUpdatedAt", "createdAt", "updatedAt"]
+    },
+    "SipPlanRecord": {
+      "title": "SipPlanRecord",
+      "description": "Systematic Investment Plan configuration and manual valuation.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fundName": { "type": "string", "maxLength": 160 },
+        "amcName": { "type": "string", "maxLength": 120 },
+        "investmentType": { "type": "string", "maxLength": 80 },
+        "sipAmount": { "type": "number" },
+        "startDate": { "type": "string", "maxLength": 10 },
+        "endDate": { "type": "string", "maxLength": 10 },
+        "frequency": { "type": "string", "enum": ["Monthly", "Weekly", "Quarterly"] },
+        "installmentDay": { "type": "number" },
+        "totalInstallments": { "type": "number" },
+        "completedInstallments": { "type": "number" },
+        "nextInstallmentDate": { "type": "string", "maxLength": 10 },
+        "folioNumber": { "type": "string", "maxLength": 60 },
+        "platform": { "type": "string", "maxLength": 80 },
+        "linkedAccountId": { "type": "string", "maxLength": 128 },
+        "currentValuation": { "type": "number" },
+        "valuationSource": { "type": "string", "enum": ["Manual", "Imported"] },
+        "lastValuationDate": { "type": "string", "maxLength": 10 },
+        "reminderDaysBefore": { "type": "number" },
+        "active": { "type": "boolean" },
+        "notes": { "type": "string", "maxLength": 500 },
+        "clientUpdatedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "fundName", "amcName", "investmentType", "sipAmount", "startDate", "frequency", "installmentDay", "totalInstallments", "completedInstallments", "nextInstallmentDate", "platform", "currentValuation", "valuationSource", "reminderDaysBefore", "active", "clientUpdatedAt", "createdAt", "updatedAt"]
+    },
+    "SipTransactionRecord": {
+      "title": "SipTransactionRecord",
+      "description": "Actual executed, skipped, or missed SIP installment.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sipId": { "type": "string", "maxLength": 128 },
+        "fundName": { "type": "string", "maxLength": 160 },
+        "periodKey": { "type": "string", "maxLength": 10 },
+        "amount": { "type": "number" },
+        "date": { "type": "string", "maxLength": 10 },
+        "nav": { "type": "number" },
+        "units": { "type": "number" },
+        "accountId": { "type": "string", "maxLength": 128 },
+        "transactionId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["Paid", "Skipped", "Missed"] },
+        "notes": { "type": "string", "maxLength": 500 },
+        "clientUpdatedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "sipId", "fundName", "periodKey", "amount", "date", "status", "clientUpdatedAt", "createdAt", "updatedAt"]
+    },
+    "InvestmentRecord": {
+      "title": "InvestmentRecord",
+      "description": "Direct investment holding with manual or external valuation.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 160 },
+        "category": { "type": "string", "maxLength": 40 },
+        "institution": { "type": "string", "maxLength": 120 },
+        "investedAmount": { "type": "number" },
+        "currentValue": { "type": "number" },
+        "valuationSource": { "type": "string", "enum": ["Manual", "External"] },
+        "lastValuationDate": { "type": "string", "maxLength": 10 },
+        "purchaseDate": { "type": "string", "maxLength": 10 },
+        "maturityDate": { "type": "string", "maxLength": 10 },
+        "units": { "type": "number" },
+        "purchasePrice": { "type": "number" },
+        "currentPrice": { "type": "number" },
+        "expectedReturn": { "type": "number" },
+        "accountId": { "type": "string", "maxLength": 128 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "clientUpdatedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "name", "category", "institution", "investedAmount", "currentValue", "valuationSource", "lastValuationDate", "purchaseDate", "clientUpdatedAt", "createdAt", "updatedAt"]
+    },
+    "AccountRecord": {
+      "title": "AccountRecord",
+      "description": "Bank, cash, or credit card account.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 120 },
+        "accountType": { "type": "string", "maxLength": 40 },
+        "institution": { "type": "string", "maxLength": 120 },
+        "openingBalance": { "type": "number" },
+        "accountNumberMasked": { "type": "string", "maxLength": 32 },
+        "creditLimit": { "type": "number" },
+        "dueDay": { "type": "number" },
+        "isDefault": { "type": "boolean" },
+        "notes": { "type": "string", "maxLength": 500 },
+        "clientUpdatedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "name", "accountType", "openingBalance", "clientUpdatedAt", "createdAt", "updatedAt"]
+    },
+    "CalendarEventRecord": {
+      "title": "CalendarEventRecord",
+      "description": "Custom financial reminder event on the calendar.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 160 },
+        "category": { "type": "string", "maxLength": 40 },
+        "date": { "type": "string", "maxLength": 10 },
+        "amount": { "type": "number" },
+        "status": { "type": "string", "enum": ["Upcoming", "Due Soon", "Overdue", "Paid", "Partial"] },
+        "recurring": { "type": "boolean" },
+        "relatedId": { "type": "string", "maxLength": 128 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "clientUpdatedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "title", "category", "date", "clientUpdatedAt", "createdAt", "updatedAt"]
+    },
+    "NotificationRecord": {
+      "title": "NotificationRecord",
+      "description": "Deduplicated payment and maturity notification item.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "dedupeKey": { "type": "string", "maxLength": 160 },
+        "title": { "type": "string", "maxLength": 160 },
+        "message": { "type": "string", "maxLength": 500 },
+        "type": { "type": "string", "enum": ["EMI", "SIP", "Bill", "Insurance", "Salary", "Maturity", "Budget", "System"] },
+        "dueDate": { "type": "string", "maxLength": 10 },
+        "read": { "type": "boolean" },
+        "relatedId": { "type": "string", "maxLength": 128 },
+        "clientUpdatedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "dedupeKey", "title", "message", "type", "read", "clientUpdatedAt", "createdAt", "updatedAt"]
+    },
+    "BudgetRecord": {
+      "title": "BudgetRecord",
+      "description": "Monthly category spending limit and alert threshold.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "categoryId": { "type": "string", "maxLength": 128 },
+        "categoryName": { "type": "string", "maxLength": 80 },
+        "monthlyLimit": { "type": "number" },
+        "alertThresholdPercent": { "type": "number" },
+        "month": { "type": "number" },
+        "year": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 500 },
+        "clientUpdatedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "categoryId", "categoryName", "monthlyLimit", "alertThresholdPercent", "clientUpdatedAt", "createdAt", "updatedAt"]
+    },
+    "FinancialGoalRecord": {
+      "title": "FinancialGoalRecord",
+      "description": "Savings target and monthly contribution plan.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 140 },
+        "category": { "type": "string", "maxLength": 80 },
+        "targetAmount": { "type": "number" },
+        "currentSavedAmount": { "type": "number" },
+        "targetDate": { "type": "string", "maxLength": 10 },
+        "monthlyContribution": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 500 },
+        "clientUpdatedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "name", "category", "targetAmount", "currentSavedAmount", "targetDate", "monthlyContribution", "clientUpdatedAt", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/profiles/{profileId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user financial profile (strictly owner-only)."
+    },
+    "/users/{userId}/appSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/AppSettings" },
+      "description": "User application settings and reminder preferences."
+    },
+    "/users/{userId}/salaryRecords/{salaryId}": {
+      "schema": { "$ref": "#/entities/SalaryRecord" },
+      "description": "Monthly salary slips."
+    },
+    "/users/{userId}/incomeCategories/{categoryId}": {
+      "schema": { "$ref": "#/entities/CategoryItem" },
+      "description": "User income categories."
+    },
+    "/users/{userId}/expenseCategories/{categoryId}": {
+      "schema": { "$ref": "#/entities/CategoryItem" },
+      "description": "User expense categories."
+    },
+    "/users/{userId}/investmentCategories/{categoryId}": {
+      "schema": { "$ref": "#/entities/CategoryItem" },
+      "description": "User investment categories."
+    },
+    "/users/{userId}/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/TransactionRecord" },
+      "description": "Unified financial transaction ledger."
+    },
+    "/users/{userId}/loans/{loanId}": {
+      "schema": { "$ref": "#/entities/LoanRecord" },
+      "description": "Loan accounts with prepayments and lender reconciliations."
+    },
+    "/users/{userId}/emiSchedules/{emiId}": {
+      "schema": { "$ref": "#/entities/EmiScheduleRecord" },
+      "description": "Recurring EMI installment schedules."
+    },
+    "/users/{userId}/sipPlans/{sipId}": {
+      "schema": { "$ref": "#/entities/SipPlanRecord" },
+      "description": "Mutual fund SIP plans."
+    },
+    "/users/{userId}/sipTransactions/{sipTxId}": {
+      "schema": { "$ref": "#/entities/SipTransactionRecord" },
+      "description": "Actual SIP installment records."
+    },
+    "/users/{userId}/investments/{investmentId}": {
+      "schema": { "$ref": "#/entities/InvestmentRecord" },
+      "description": "Direct investment holdings."
+    },
+    "/users/{userId}/accounts/{accountId}": {
+      "schema": { "$ref": "#/entities/AccountRecord" },
+      "description": "User bank, cash, and credit card accounts."
+    },
+    "/users/{userId}/calendarEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/CalendarEventRecord" },
+      "description": "Custom financial reminders."
+    },
+    "/users/{userId}/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/NotificationRecord" },
+      "description": "Deduplicated reminder notifications."
+    },
+    "/users/{userId}/budgets/{budgetId}": {
+      "schema": { "$ref": "#/entities/BudgetRecord" },
+      "description": "Monthly category budgets."
+    },
+    "/users/{userId}/financialGoals/{goalId}": {
+      "schema": { "$ref": "#/entities/FinancialGoalRecord" },
+      "description": "Personal financial goals."
+    }
+  }
+}

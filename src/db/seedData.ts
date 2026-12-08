@@ -63,8 +63,19 @@ export const DEFAULT_INVESTMENT_CATEGORIES = [
   { name: 'Other Investments', icon: 'Briefcase', color: '#475569' },
 ];
 
-export async function initializeBaseDefaultsForUser(userId: string, displayName: string, email: string) {
+function uidScope(userId: string, key: string): string {
+  const tag = userId.replace(/[^a-zA-Z0-9]/g, '').slice(0, 10) || 'usr';
+  return `${tag}_${key}`;
+}
+
+export async function initializeBaseDefaultsForUser(
+  userId: string,
+  displayName: string,
+  email: string,
+  syncMode: 'local-only' | 'firebase-cloud' = 'local-only'
+) {
   const now = new Date().toISOString();
+  const s = (k: string) => uidScope(userId, k);
 
   const profile: UserProfile = {
     id: `profile_${userId}`,
@@ -95,13 +106,13 @@ export async function initializeBaseDefaultsForUser(userId: string, displayName:
     reminderOnDueDate: true,
     customReminderTime: '09:00',
     sampleDataLoaded: false,
-    firebaseSyncMode: 'local-only',
+    firebaseSyncMode: syncMode,
     createdAt: now,
     updatedAt: now,
   };
 
   const incomeCats: CategoryItem[] = DEFAULT_INCOME_CATEGORIES.map((c, idx) => ({
-    id: `inc_cat_${idx + 1}`,
+    id: s(`inc_cat_${idx + 1}`),
     userId,
     name: c.name,
     type: 'income',
@@ -113,7 +124,7 @@ export async function initializeBaseDefaultsForUser(userId: string, displayName:
   }));
 
   const expenseCats: CategoryItem[] = DEFAULT_EXPENSE_CATEGORIES.map((c, idx) => ({
-    id: `exp_cat_${idx + 1}`,
+    id: s(`exp_cat_${idx + 1}`),
     userId,
     name: c.name,
     type: 'expense',
@@ -125,7 +136,7 @@ export async function initializeBaseDefaultsForUser(userId: string, displayName:
   }));
 
   const investmentCats: CategoryItem[] = DEFAULT_INVESTMENT_CATEGORIES.map((c, idx) => ({
-    id: `inv_cat_${idx + 1}`,
+    id: s(`inv_cat_${idx + 1}`),
     userId,
     name: c.name,
     type: 'investment',
@@ -138,7 +149,7 @@ export async function initializeBaseDefaultsForUser(userId: string, displayName:
 
   const accounts: AccountRecord[] = [
     {
-      id: 'acc_salary',
+      id: s('acc_salary'),
       userId,
       name: 'HDFC Salary Account',
       accountType: 'Salary Account',
@@ -150,7 +161,7 @@ export async function initializeBaseDefaultsForUser(userId: string, displayName:
       updatedAt: now,
     },
     {
-      id: 'acc_savings',
+      id: s('acc_savings'),
       userId,
       name: 'SBI Savings Account',
       accountType: 'Savings Account',
@@ -162,7 +173,7 @@ export async function initializeBaseDefaultsForUser(userId: string, displayName:
       updatedAt: now,
     },
     {
-      id: 'acc_cash',
+      id: s('acc_cash'),
       userId,
       name: 'Cash Wallet',
       accountType: 'Cash',
@@ -172,7 +183,7 @@ export async function initializeBaseDefaultsForUser(userId: string, displayName:
       updatedAt: now,
     },
     {
-      id: 'acc_cc',
+      id: s('acc_cc'),
       userId,
       name: 'ICICI Amazon Pay Card',
       accountType: 'Credit Card',
@@ -197,17 +208,23 @@ export async function initializeBaseDefaultsForUser(userId: string, displayName:
   ]);
 }
 
-export async function seedSampleFinanceData(userId: string, displayName: string, email: string) {
-  await initializeBaseDefaultsForUser(userId, displayName, email);
+export async function seedSampleFinanceData(
+  userId: string,
+  displayName: string,
+  email: string,
+  syncMode: 'local-only' | 'firebase-cloud' = 'local-only'
+) {
+  await initializeBaseDefaultsForUser(userId, displayName, email, syncMode);
 
   const now = new Date().toISOString();
+  const s = (k: string) => uidScope(userId, k);
   const { month: curM, year: curY } = getCurrentMonthYearIST();
   const today = getTodayIST();
 
   // Accounts with realistic Indian opening balances
   const accounts: AccountRecord[] = [
     {
-      id: 'acc_salary',
+      id: s('acc_salary'),
       userId,
       name: 'HDFC Salary Account',
       accountType: 'Salary Account',
@@ -219,7 +236,7 @@ export async function seedSampleFinanceData(userId: string, displayName: string,
       updatedAt: now,
     },
     {
-      id: 'acc_savings',
+      id: s('acc_savings'),
       userId,
       name: 'SBI Emergency Savings',
       accountType: 'Savings Account',
@@ -231,7 +248,7 @@ export async function seedSampleFinanceData(userId: string, displayName: string,
       updatedAt: now,
     },
     {
-      id: 'acc_cash',
+      id: s('acc_cash'),
       userId,
       name: 'Cash Wallet',
       accountType: 'Cash',
@@ -241,7 +258,7 @@ export async function seedSampleFinanceData(userId: string, displayName: string,
       updatedAt: now,
     },
     {
-      id: 'acc_cc',
+      id: s('acc_cc'),
       userId,
       name: 'ICICI Credit Card',
       accountType: 'Credit Card',
@@ -268,7 +285,7 @@ export async function seedSampleFinanceData(userId: string, displayName: string,
 
   const loans: LoanRecord[] = [
     {
-      id: 'loan_home_1',
+      id: s('loan_home_1'),
       userId,
       loanName: 'HDFC Home Loan',
       loanType: 'Home Loan',
@@ -285,14 +302,14 @@ export async function seedSampleFinanceData(userId: string, displayName: string,
       emiDueDay: 5,
       emiFrequency: 'Monthly',
       accountRef: 'HL-9940182',
-      linkedAccountId: 'acc_salary',
+      linkedAccountId: s('acc_salary'),
       reminderDaysBefore: 2,
       prepayments: [
         {
           id: 'pre_1',
           date: addMonthsSafe(buildSafeDate(curY, curM, 12), -6, 12),
           amount: 100000,
-          accountId: 'acc_savings',
+          accountId: s('acc_savings'),
           notes: 'Annual bonus principal prepayment',
         },
       ],
@@ -310,7 +327,7 @@ export async function seedSampleFinanceData(userId: string, displayName: string,
       updatedAt: now,
     },
     {
-      id: 'loan_car_1',
+      id: s('loan_car_1'),
       userId,
       loanName: 'SBI Auto Loan',
       loanType: 'Car Loan',
@@ -327,7 +344,7 @@ export async function seedSampleFinanceData(userId: string, displayName: string,
       emiDueDay: 10,
       emiFrequency: 'Monthly',
       accountRef: 'CAR-552104',
-      linkedAccountId: 'acc_salary',
+      linkedAccountId: s('acc_salary'),
       reminderDaysBefore: 2,
       prepayments: [],
       reconciliations: [],
@@ -340,7 +357,7 @@ export async function seedSampleFinanceData(userId: string, displayName: string,
   // SIP Plans
   const sipPlans: SipPlanRecord[] = [
     {
-      id: 'sip_1',
+      id: s('sip_1'),
       userId,
       fundName: 'Parag Parikh Flexi Cap Fund Direct Growth',
       amcName: 'PPFAS Mutual Fund',
@@ -356,7 +373,7 @@ export async function seedSampleFinanceData(userId: string, displayName: string,
         : buildSafeDate(curY, curM, 7),
       folioNumber: '10492817/42',
       platform: 'Coin by Zerodha',
-      linkedAccountId: 'acc_salary',
+      linkedAccountId: s('acc_salary'),
       currentValuation: 318500,
       valuationSource: 'Manual',
       lastValuationDate: today,
@@ -367,7 +384,7 @@ export async function seedSampleFinanceData(userId: string, displayName: string,
       updatedAt: now,
     },
     {
-      id: 'sip_2',
+      id: s('sip_2'),
       userId,
       fundName: 'UTI Nifty 50 Index Fund Direct Growth',
       amcName: 'UTI Mutual Fund',
@@ -383,7 +400,7 @@ export async function seedSampleFinanceData(userId: string, displayName: string,
         : buildSafeDate(curY, curM, 15),
       folioNumber: '51908231/11',
       platform: 'Kuvera',
-      linkedAccountId: 'acc_salary',
+      linkedAccountId: s('acc_salary'),
       currentValuation: 161200,
       valuationSource: 'Manual',
       lastValuationDate: today,
@@ -414,8 +431,8 @@ export async function seedSampleFinanceData(userId: string, displayName: string,
     const gross = basic + hra + special + otherAll + bonus;
     const deductions = pf + profTax + otherDed;
     const net = gross - deductions;
-    const salId = `sal_${periodKey}`;
-    const salTxId = `tx_sal_${periodKey}`;
+    const salId = s(`sal_${periodKey}`);
+    const salTxId = s(`tx_sal_${periodKey}`);
     const salDate = buildSafeDate(y, m, 1);
 
     salaryRecords.push({
@@ -438,7 +455,7 @@ export async function seedSampleFinanceData(userId: string, displayName: string,
       creditDate: salDate,
       month: m,
       year: y,
-      accountId: 'acc_salary',
+      accountId: s('acc_salary'),
       credited: true,
       transactionId: salTxId,
       notes: offset === -2 ? 'Annual appraisal increment applied' : undefined,
@@ -451,12 +468,12 @@ export async function seedSampleFinanceData(userId: string, displayName: string,
       userId,
       title: `Salary Credit — ${periodKey}`,
       type: 'income',
-      categoryId: 'inc_cat_1',
+      categoryId: s('inc_cat_1'),
       categoryName: 'Salary',
       amount: net,
       date: salDate,
       paymentMethod: 'Bank Transfer',
-      accountId: 'acc_salary',
+      accountId: s('acc_salary'),
       relatedSalaryId: salId,
       status: 'Paid',
       recurring: true,
@@ -468,16 +485,16 @@ export async function seedSampleFinanceData(userId: string, displayName: string,
     // Freelance consulting every alternate month
     if (offset % 2 === 0) {
       transactions.push({
-        id: `tx_free_${periodKey}`,
+        id: s(`tx_free_${periodKey}`),
         userId,
         title: 'UI Architecture Advisory',
         type: 'income',
-        categoryId: 'inc_cat_3',
+        categoryId: s('inc_cat_3'),
         categoryName: 'Freelancing',
         amount: 24000,
         date: buildSafeDate(y, m, 12),
         paymentMethod: 'Bank Transfer',
-        accountId: 'acc_savings',
+        accountId: s('acc_savings'),
         status: 'Paid',
         recurring: false,
         createdAt: now,
@@ -487,21 +504,21 @@ export async function seedSampleFinanceData(userId: string, displayName: string,
 
     // Core monthly expenses
     const monthlyExpenses = [
-      { id: 'rent', title: 'Apartment Maintenance & Society', catId: 'exp_cat_1', catName: 'Home Rent', amount: 6500, day: 3, method: 'UPI' as const, acc: 'acc_salary', rec: true },
-      { id: 'groc', title: 'BigBasket & Fresh Groceries', catId: 'exp_cat_2', catName: 'Groceries', amount: 11800 + (offset % 2) * 900, day: 6, method: 'Credit Card' as const, acc: 'acc_cc', rec: false },
-      { id: 'elec', title: 'MSEDCL Electricity Bill', catId: 'exp_cat_3', catName: 'Electricity', amount: 3450 + Math.abs(offset) * 180, day: 9, method: 'UPI' as const, acc: 'acc_salary', rec: true },
-      { id: 'net', title: 'Airtel Xstream Fiber', catId: 'exp_cat_5', catName: 'Internet', amount: 1179, day: 11, method: 'UPI' as const, acc: 'acc_salary', rec: true },
-      { id: 'fuel', title: 'HPCL Petrol Refill', catId: 'exp_cat_7', catName: 'Fuel', amount: 4800, day: 14, method: 'Credit Card' as const, acc: 'acc_cc', rec: false },
-      { id: 'dine', title: 'Weekend Family Dining', catId: 'exp_cat_13', catName: 'Dining', amount: 4200, day: 17, method: 'Credit Card' as const, acc: 'acc_cc', rec: false },
-      { id: 'fam', title: 'Parents Monthly Support', catId: 'exp_cat_17', catName: 'Family Expenses', amount: 15000, day: 4, method: 'Bank Transfer' as const, acc: 'acc_salary', rec: true },
-      { id: 'ins', title: 'HDFC Ergo Health Insurance Monthly Allocation', catId: 'exp_cat_15', catName: 'Insurance', amount: 2600, day: 20, method: 'Auto Debit (NACH)' as const, acc: 'acc_salary', rec: true },
+      { id: 'rent', title: 'Apartment Maintenance & Society', catId: s('exp_cat_1'), catName: 'Home Rent', amount: 6500, day: 3, method: 'UPI' as const, acc: s('acc_salary'), rec: true },
+      { id: 'groc', title: 'BigBasket & Fresh Groceries', catId: s('exp_cat_2'), catName: 'Groceries', amount: 11800 + (offset % 2) * 900, day: 6, method: 'Credit Card' as const, acc: s('acc_cc'), rec: false },
+      { id: 'elec', title: 'MSEDCL Electricity Bill', catId: s('exp_cat_3'), catName: 'Electricity', amount: 3450 + Math.abs(offset) * 180, day: 9, method: 'UPI' as const, acc: s('acc_salary'), rec: true },
+      { id: 'net', title: 'Airtel Xstream Fiber', catId: s('exp_cat_5'), catName: 'Internet', amount: 1179, day: 11, method: 'UPI' as const, acc: s('acc_salary'), rec: true },
+      { id: 'fuel', title: 'HPCL Petrol Refill', catId: s('exp_cat_7'), catName: 'Fuel', amount: 4800, day: 14, method: 'Credit Card' as const, acc: s('acc_cc'), rec: false },
+      { id: 'dine', title: 'Weekend Family Dining', catId: s('exp_cat_13'), catName: 'Dining', amount: 4200, day: 17, method: 'Credit Card' as const, acc: s('acc_cc'), rec: false },
+      { id: 'fam', title: 'Parents Monthly Support', catId: s('exp_cat_17'), catName: 'Family Expenses', amount: 15000, day: 4, method: 'Bank Transfer' as const, acc: s('acc_salary'), rec: true },
+      { id: 'ins', title: 'HDFC Ergo Health Insurance Monthly Allocation', catId: s('exp_cat_15'), catName: 'Insurance', amount: 2600, day: 20, method: 'Auto Debit (NACH)' as const, acc: s('acc_salary'), rec: true },
     ];
 
     for (const exp of monthlyExpenses) {
       const expDate = buildSafeDate(y, m, exp.day);
       const isFuture = isCurrentMonth && expDate > today;
       transactions.push({
-        id: `tx_${exp.id}_${periodKey}`,
+        id: s(`tx_${exp.id}_${periodKey}`),
         userId,
         title: exp.title,
         type: 'expense',
@@ -558,12 +575,12 @@ export async function seedSampleFinanceData(userId: string, displayName: string,
           userId,
           title: `${loan.loanName} EMI`,
           type: 'emi',
-          categoryId: 'exp_cat_16',
+          categoryId: s('exp_cat_16'),
           categoryName: 'EMI',
           amount: loan.emiAmount,
           date: dueDate,
           paymentMethod: 'Auto Debit (NACH)',
-          accountId: loan.linkedAccountId ?? 'acc_salary',
+          accountId: loan.linkedAccountId ?? s('acc_salary'),
           relatedLoanId: loan.id,
           relatedEmiId: emiId,
           status: 'Paid',
@@ -581,6 +598,7 @@ export async function seedSampleFinanceData(userId: string, displayName: string,
       if (isCurrentMonth && sipDate > today) continue;
       const sipTxId = `siptx_${sip.id}_${periodKey}`;
       const ledgerId = `tx_sip_${sip.id}_${periodKey}`;
+      const isFirstSip = sip.id === s('sip_1');
 
       sipTransactions.push({
         id: sipTxId,
@@ -590,9 +608,9 @@ export async function seedSampleFinanceData(userId: string, displayName: string,
         periodKey,
         amount: sip.sipAmount,
         date: sipDate,
-        nav: sip.id === 'sip_1' ? 78.4 + offset * 1.1 : 154.2 + offset * 1.8,
-        units: Number((sip.sipAmount / (sip.id === 'sip_1' ? 78.4 : 154.2)).toFixed(3)),
-        accountId: 'acc_salary',
+        nav: isFirstSip ? 78.4 + offset * 1.1 : 154.2 + offset * 1.8,
+        units: Number((sip.sipAmount / (isFirstSip ? 78.4 : 154.2)).toFixed(3)),
+        accountId: s('acc_salary'),
         transactionId: ledgerId,
         status: 'Paid',
         createdAt: now,
@@ -604,12 +622,12 @@ export async function seedSampleFinanceData(userId: string, displayName: string,
         userId,
         title: `SIP — ${sip.fundName.split(' ').slice(0, 3).join(' ')}`,
         type: 'sip',
-        categoryId: 'inv_cat_1',
+        categoryId: s('inv_cat_1'),
         categoryName: 'Mutual Funds',
         amount: sip.sipAmount,
         date: sipDate,
         paymentMethod: 'Auto Debit (NACH)',
-        accountId: 'acc_salary',
+        accountId: s('acc_salary'),
         relatedSipId: sip.id,
         status: 'Paid',
         recurring: true,
@@ -621,7 +639,7 @@ export async function seedSampleFinanceData(userId: string, displayName: string,
 
     // Internal transfer (Salary -> Savings) — must NOT count as income or expense
     transactions.push({
-      id: `tx_xfer_${periodKey}`,
+      id: s(`tx_xfer_${periodKey}`),
       userId,
       title: 'Monthly Transfer to Emergency Fund',
       type: 'transfer',
@@ -630,8 +648,8 @@ export async function seedSampleFinanceData(userId: string, displayName: string,
       amount: 12000,
       date: buildSafeDate(y, m, 2),
       paymentMethod: 'Bank Transfer',
-      accountId: 'acc_salary',
-      toAccountId: 'acc_savings',
+      accountId: s('acc_salary'),
+      toAccountId: s('acc_savings'),
       status: 'Paid',
       recurring: true,
       createdAt: now,
@@ -642,7 +660,7 @@ export async function seedSampleFinanceData(userId: string, displayName: string,
   // Investments
   const investments: InvestmentRecord[] = [
     {
-      id: 'inv_1',
+      id: s('inv_1'),
       userId,
       name: 'HDFC Bank & TCS Direct Equity',
       category: 'Stocks',
@@ -656,13 +674,13 @@ export async function seedSampleFinanceData(userId: string, displayName: string,
       purchasePrice: 2206,
       currentPrice: 2679,
       expectedReturn: 14,
-      accountId: 'acc_salary',
+      accountId: s('acc_salary'),
       notes: 'Long-term large-cap Indian equities',
       createdAt: now,
       updatedAt: now,
     },
     {
-      id: 'inv_2',
+      id: s('inv_2'),
       userId,
       name: 'SBI 2-Year Fixed Deposit',
       category: 'Fixed Deposits',
@@ -674,13 +692,13 @@ export async function seedSampleFinanceData(userId: string, displayName: string,
       purchaseDate: addMonthsSafe(today, -15),
       maturityDate: addMonthsSafe(today, 9),
       expectedReturn: 7.1,
-      accountId: 'acc_savings',
+      accountId: s('acc_savings'),
       notes: 'Emergency tier-2 liquid FD',
       createdAt: now,
       updatedAt: now,
     },
     {
-      id: 'inv_3',
+      id: s('inv_3'),
       userId,
       name: 'Public Provident Fund (PPF)',
       category: 'PPF',
@@ -697,7 +715,7 @@ export async function seedSampleFinanceData(userId: string, displayName: string,
       updatedAt: now,
     },
     {
-      id: 'inv_4',
+      id: s('inv_4'),
       userId,
       name: 'Sovereign Gold Bond (SGB)',
       category: 'Gold',
@@ -717,7 +735,7 @@ export async function seedSampleFinanceData(userId: string, displayName: string,
       updatedAt: now,
     },
     {
-      id: 'inv_5',
+      id: s('inv_5'),
       userId,
       name: 'Employees Provident Fund (EPF)',
       category: 'EPF',
@@ -736,17 +754,17 @@ export async function seedSampleFinanceData(userId: string, displayName: string,
 
   // Budgets
   const budgets: BudgetRecord[] = [
-    { id: 'bgt_1', userId, categoryId: 'exp_cat_2', categoryName: 'Groceries', monthlyLimit: 14000, alertThresholdPercent: 80, createdAt: now, updatedAt: now },
-    { id: 'bgt_2', userId, categoryId: 'exp_cat_13', categoryName: 'Dining', monthlyLimit: 5000, alertThresholdPercent: 80, createdAt: now, updatedAt: now },
-    { id: 'bgt_3', userId, categoryId: 'exp_cat_7', categoryName: 'Fuel', monthlyLimit: 6000, alertThresholdPercent: 80, createdAt: now, updatedAt: now },
-    { id: 'bgt_4', userId, categoryId: 'exp_cat_9', categoryName: 'Shopping', monthlyLimit: 8000, alertThresholdPercent: 75, createdAt: now, updatedAt: now },
-    { id: 'bgt_5', userId, categoryId: 'exp_cat_3', categoryName: 'Electricity', monthlyLimit: 4000, alertThresholdPercent: 85, createdAt: now, updatedAt: now },
+    { id: s('bgt_1'), userId, categoryId: s('exp_cat_2'), categoryName: 'Groceries', monthlyLimit: 14000, alertThresholdPercent: 80, createdAt: now, updatedAt: now },
+    { id: s('bgt_2'), userId, categoryId: s('exp_cat_13'), categoryName: 'Dining', monthlyLimit: 5000, alertThresholdPercent: 80, createdAt: now, updatedAt: now },
+    { id: s('bgt_3'), userId, categoryId: s('exp_cat_7'), categoryName: 'Fuel', monthlyLimit: 6000, alertThresholdPercent: 80, createdAt: now, updatedAt: now },
+    { id: s('bgt_4'), userId, categoryId: s('exp_cat_9'), categoryName: 'Shopping', monthlyLimit: 8000, alertThresholdPercent: 75, createdAt: now, updatedAt: now },
+    { id: s('bgt_5'), userId, categoryId: s('exp_cat_3'), categoryName: 'Electricity', monthlyLimit: 4000, alertThresholdPercent: 85, createdAt: now, updatedAt: now },
   ];
 
   // Financial Goals
   const financialGoals: FinancialGoalRecord[] = [
     {
-      id: 'goal_1',
+      id: s('goal_1'),
       userId,
       name: '6-Month Emergency Fund',
       category: 'Emergency Fund',
@@ -759,7 +777,7 @@ export async function seedSampleFinanceData(userId: string, displayName: string,
       updatedAt: now,
     },
     {
-      id: 'goal_2',
+      id: s('goal_2'),
       userId,
       name: 'Home Loan Prepayment Corpus',
       category: 'Loan-Free Goal',
@@ -772,7 +790,7 @@ export async function seedSampleFinanceData(userId: string, displayName: string,
       updatedAt: now,
     },
     {
-      id: 'goal_3',
+      id: s('goal_3'),
       userId,
       name: 'Child Higher Education Fund',
       category: 'Child Education',
@@ -785,7 +803,7 @@ export async function seedSampleFinanceData(userId: string, displayName: string,
       updatedAt: now,
     },
     {
-      id: 'goal_4',
+      id: s('goal_4'),
       userId,
       name: 'Ladakh & Himachal Family Trip',
       category: 'Vacation',
@@ -802,7 +820,7 @@ export async function seedSampleFinanceData(userId: string, displayName: string,
   // Custom calendar reminders
   const calendarEvents: CalendarEventRecord[] = [
     {
-      id: 'cal_1',
+      id: s('cal_1'),
       userId,
       title: 'ICICI Credit Card Statement Due',
       category: 'Credit Card',
@@ -815,7 +833,7 @@ export async function seedSampleFinanceData(userId: string, displayName: string,
       updatedAt: now,
     },
     {
-      id: 'cal_2',
+      id: s('cal_2'),
       userId,
       title: 'Term Life Insurance Annual Premium',
       category: 'Insurance',
@@ -845,7 +863,7 @@ export async function seedSampleFinanceData(userId: string, displayName: string,
     reminderOnDueDate: true,
     customReminderTime: '09:00',
     sampleDataLoaded: true,
-    firebaseSyncMode: 'local-only',
+    firebaseSyncMode: syncMode,
     createdAt: now,
     updatedAt: now,
   };

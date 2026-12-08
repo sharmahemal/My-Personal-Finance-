@@ -6,6 +6,8 @@ import {
   Bell,
   Briefcase,
   Calendar,
+  Cloud,
+  CloudOff,
   CreditCard,
   FileSpreadsheet,
   FolderKanban,
@@ -16,6 +18,7 @@ import {
   Menu,
   Moon,
   PieChart,
+  RefreshCw,
   Repeat,
   Settings,
   Sun,
@@ -107,10 +110,14 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
     theme,
     toggleTheme,
     currentUser,
+    isCloudUser,
+    syncState,
     profile,
     settings,
     unreadNotificationsCount,
     signOut,
+    signInWithGoogle,
+    syncNow,
     clearSampleAndAllData,
     confirmAction,
   } = useFinance();
@@ -189,19 +196,23 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
         ))}
       </nav>
 
-      <div className="border-t border-slate-200 dark:border-slate-800 p-3.5">
+      <div className="border-t border-slate-200 dark:border-slate-800 p-3.5 space-y-2.5">
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
             <p className="truncate text-sm font-medium text-slate-900 dark:text-slate-100">
               {profile?.fullName ?? currentUser?.displayName ?? 'Local User'}
             </p>
             <p className="truncate text-xs text-slate-500 dark:text-slate-400">
-              {currentUser?.isDemo ? 'Demo Workspace · Local' : currentUser?.email}
+              {isCloudUser
+                ? currentUser?.email || 'Firebase Cloud Sync'
+                : currentUser?.isDemo
+                  ? 'Demo Workspace · Local'
+                  : currentUser?.email}
             </p>
           </div>
           <button
             type="button"
-            onClick={signOut}
+            onClick={() => void signOut()}
             className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100 transition-colors cursor-pointer shrink-0"
             title="Switch account or sign out"
             aria-label="Sign out"
@@ -209,6 +220,17 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
             <LogOut className="h-4 w-4" />
           </button>
         </div>
+
+        {!isCloudUser && (
+          <button
+            type="button"
+            onClick={() => void signInWithGoogle()}
+            className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+          >
+            <Cloud className="h-3.5 w-3.5 text-teal-700 dark:text-teal-400 shrink-0" />
+            <span>Connect Google Cloud Sync</span>
+          </button>
+        )}
       </div>
     </div>
   );
@@ -279,6 +301,39 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
                 </select>
               </div>
             )}
+
+            {isCloudUser ? (
+              <button
+                type="button"
+                onClick={() => void syncNow(false)}
+                disabled={syncState.status === 'syncing'}
+                title={
+                  syncState.status === 'offline'
+                    ? `Offline — ${syncState.pendingCount} pending local change(s)`
+                    : syncState.status === 'error'
+                      ? 'Sync error — click to retry'
+                      : 'Sync local IndexedDB with Firebase Firestore'
+                }
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                {syncState.status === 'syncing' ? (
+                  <RefreshCw className="h-3.5 w-3.5 animate-spin text-teal-700 dark:text-teal-400" />
+                ) : syncState.status === 'offline' ? (
+                  <CloudOff className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
+                ) : (
+                  <Cloud className="h-3.5 w-3.5 text-teal-700 dark:text-teal-400" />
+                )}
+                <span className="hidden md:inline">
+                  {syncState.status === 'syncing'
+                    ? 'Syncing...'
+                    : syncState.status === 'offline'
+                      ? `Offline (${syncState.pendingCount})`
+                      : syncState.status === 'error'
+                        ? 'Retry Sync'
+                        : 'Sync Now'}
+                </span>
+              </button>
+            ) : null}
 
             <PWAInstallButton compact={false} />
 
