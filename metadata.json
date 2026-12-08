@@ -1,0 +1,6 @@
+{
+  "name": "My Finance Manager",
+  "description": "Local-first personal finance management application for tracking salary, income, expenses, loans, EMIs, SIPs, investments, budgets, goals, and Indian financial year reports.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
